@@ -1,4 +1,4 @@
-// Trakisilo site — view-aware video playback, carousel, mobile nav.
+// SlipPane site — view-aware media playback, mobile navigation, and progressive enhancement.
 (function () {
   "use strict";
 
@@ -6,27 +6,37 @@
 
   // Videos with data-autoplay play muted/looped only while ≥40% visible.
   var vids = Array.prototype.slice.call(document.querySelectorAll("video[data-autoplay]"));
+  var videoObserver = null;
+  function loadVideo(v) {
+    if (v.dataset.src && !v.src) v.src = v.dataset.src;
+  }
   function apply() {
+    if (videoObserver) {
+      videoObserver.disconnect();
+      videoObserver = null;
+    }
     if (reduced.matches) {
       vids.forEach(function (v) {
         v.removeAttribute("autoplay");
+        loadVideo(v);
         v.pause();
         v.controls = true;
       });
       return;
     }
-    var io = new IntersectionObserver(function (entries) {
+    vids.forEach(function (v) { v.controls = false; });
+    videoObserver = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
         var v = e.target;
         if (e.intersectionRatio >= 0.4) {
-          if (v.dataset.src && !v.src) v.src = v.dataset.src;
+          loadVideo(v);
           v.play().catch(function () {});
         } else {
           v.pause();
         }
       });
     }, { threshold: [0, 0.4] });
-    vids.forEach(function (v) { io.observe(v); });
+    vids.forEach(function (v) { videoObserver.observe(v); });
   }
   apply();
   reduced.addEventListener ? reduced.addEventListener("change", apply) : reduced.addListener(apply);
@@ -46,6 +56,16 @@
     track.addEventListener("keydown", function (e) {
       if (e.key === "ArrowLeft") { step(-1); e.preventDefault(); }
       if (e.key === "ArrowRight") { step(1); e.preventDefault(); }
+    });
+  });
+
+  document.querySelectorAll(".tile").forEach(function (tile) {
+    var link = tile.querySelector("a.cap");
+    if (!link) return;
+    tile.addEventListener("click", function (e) {
+      if (e.target.closest("a")) return;
+      if (reduced.matches && e.target.closest("video")) return;
+      window.location.href = link.href;
     });
   });
 
@@ -114,7 +134,7 @@
   // Media theme toggle — every product video carries data-src-light /
   // data-poster-light; the nav toggle swaps sources + posters page-wide
   // and remembers the choice.
-  var mediaKey = "trak-media-theme";
+  var mediaKey = "sp-media-theme";
   var themed = document.querySelectorAll("video[data-src-light]");
   themed.forEach(function (v) {
     v.dataset.srcDark = v.dataset.src || v.getAttribute("src") || "";
@@ -132,8 +152,12 @@
       var playing = !v.paused;
       if (poster) v.poster = poster;
       if (v.dataset.src !== undefined) v.dataset.src = src;
-      if (v.getAttribute("src") || v.src) v.src = src;
-      if (playing) v.play().catch(function () {});
+      if (v.getAttribute("src") || v.src) {
+        v.removeAttribute("src");
+        v.src = src;
+        v.load();
+      }
+      if (playing && !reduced.matches) v.play().catch(function () {});
     });
     themedImgs.forEach(function (img) {
       img.src = t === "light" ? img.dataset.srcLight : img.dataset.srcDark;
